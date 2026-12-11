@@ -18,6 +18,24 @@ Static site: no build step, no server, no data files. Everything loads in the br
 
 To update later, replace `index.html` and hard-refresh the page.
 
+## Turn on the REFS pipeline
+
+REFS is the one source the page cannot read directly, so a GitHub Actions job builds it.
+
+1. Upload the `.github/`, `pipeline/` and `data/` folders along with everything else. `.github` is a
+   hidden folder; `git add -A` picks it up, and GitHub's web uploader accepts it if you drag the folder.
+2. In the repository, open Settings > Actions > General > Workflow permissions and choose
+   "Read and write permissions". The job needs this to commit `data/refs.json`.
+3. Open the Actions tab, pick "Update REFS", and click "Run workflow" for the first build. A full
+   build downloads several GB of GRIB records and can take 15 to 40 minutes.
+4. After that it runs every hour and exits in seconds unless a new REFS run (00, 06, 12, 18 UTC) is out.
+
+If the REFS dot on the page stays red, open the latest "Update REFS" run log. To see exactly which
+fields a member file holds, run `python pipeline/refs.py --inspect` locally or add it to the workflow.
+Settings (members, levels, forecast hours, download roots) are at the top of `pipeline/refs.py`. The
+locations come from `SITES` in `index.html`, so the two never disagree. GitHub pauses scheduled jobs
+after 60 days without repository activity; the job's own commits count as activity.
+
 ## Settings you may want to change (all in `index.html`)
 
 | What | Where |
@@ -39,7 +57,7 @@ site. If CARTO refuses the tiles, the map switches to OpenStreetMap by itself.
 - MRMS base and composite reflectivity: NOAA/NCEP GeoServer (WMS)
 - MRMS 1-hour rainfall, NEXRAD composite, storm reports, SPC discussion text: Iowa Environmental Mesonet
 - Model point data: Open-Meteo, one model at a time (HRRR, RRFS, GFS, ECMWF, ICON), plus the GEFS ensemble
-- REFS is not included: it is only published as GRIB files, which a static page cannot read without a data pipeline
+- REFS members: NOAA GRIB files (AWS open data, NOMADS as backup), decoded by `pipeline/refs.py` into `data/refs.json`
 - Graphics: SPC, CPC, CSU-MLP, Saint Louis University CIPS, NSF NCAR
 
 Each feed has a status dot in the page header that turns red if it fails.

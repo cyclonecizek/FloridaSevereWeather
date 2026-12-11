@@ -69,7 +69,11 @@ figure.shot figcaption{padding:6px 10px;display:flex;justify-content:space-betwe
 figure.shot .im{overflow:hidden;background:var(--panel2);cursor:zoom-in;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
 figure.shot.wide .im{aspect-ratio:auto}
 figure.shot img{width:100%;height:100%;object-fit:contain;display:block}
-body.zoomse figure.shot.z img{transform:scale(3);transform-origin:85% 91%}
+body.zoomse figure.shot.z img{transform:scale(2.6);transform-origin:85% 90%}
+figure.shot .leg{display:none;flex-wrap:wrap;gap:3px 10px;padding:6px 10px 0;font-size:12px;color:var(--mute)}
+body.zoomse figure.shot.z .leg{display:flex}
+figure.shot .leg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:4px;vertical-align:-2px;border:1px solid rgba(0,0,0,.25)}
+figure.shot .leg i.h{background:repeating-linear-gradient(45deg,#333 0 2px,#fff 2px 5px)}
 figure.shot .fail{padding:24px 12px;text-align:center;color:var(--mute);font-size:13px;width:100%}
 figure.shot img{background:#fff}
 #lightbox{position:fixed;inset:0;background:rgba(5,12,17,.93);z-index:5000;display:none;align-items:center;justify-content:center;cursor:zoom-out;padding:20px}
@@ -112,7 +116,7 @@ body.present main{font-size:18px}body.present #bluf{font-size:22px}
   <div id="clock" class="num"></div>
   <div class="row nopresent">
     <button id="bRefresh" title="Reload every feed now">Refresh all</button>
-    <button id="bZoom" aria-pressed="true" title="Crop national graphics to the Southeast">Southeast zoom</button>
+    <button id="bZoom" aria-pressed="true" title="Crop SPC graphics to the Southeast and show a legend under each">Southeast zoom</button>
     <button id="bTheme">Light</button>
   </div>
   <button id="bPresent">Present brief</button>
@@ -216,7 +220,8 @@ body.present main{font-size:18px}body.present #bluf{font-size:22px}
     <div class="panel"><div class="row sp"><h3>Hodograph</h3><span id="hodoStamp" class="num mute"></span></div>
       <input type="range" id="hodoT" min="0" max="167" value="0" style="width:100%" aria-label="Forecast hour">
       <div class="row" style="align-items:flex-start"><div id="hodo" style="flex:0 0 300px;max-width:100%"></div><div id="hodoStats" class="small" style="flex:1;min-width:170px"></div></div></div>
-    <div class="panel"><h3 id="cmpTitle">By model</h3><div class="chart" id="cModels"></div><p class="mute small">HRRR, RRFS, GFS, ECMWF and ICON are requested and computed separately, never blended. The chart follows the Parameter menu. A model that has not answered is left off.</p></div>
+    <div class="panel"><h3 id="cmpTitle">By model</h3><div class="chart" id="cModels"></div><p class="mute small">HRRR, RRFS, GFS, ECMWF, ICON and the REFS mean are computed separately, never blended. The chart follows the Parameter menu. A model that has not answered is left off.</p></div>
+    <div class="panel"><h3 id="refsTitle">REFS members</h3><div class="chart" id="cRefs"></div><p class="mute small" id="refsNote"></p></div>
   </div>
 </section>
 
@@ -248,7 +253,7 @@ body.present main{font-size:18px}body.present #bluf{font-size:22px}
     <p>Everything on this page loads live in your browser from public servers; nothing is stored or relayed. If a feed fails, its dot in the header turns red and the affected panel says so.</p>
     <table id="srcTable"></table>
     <h3 class="mt">How the computed numbers are made</h3>
-    <p>Area risk tests the SPC outlook polygons against a tenth-degree grid of points inside the NWS Melbourne forecast area (Volusia, Lake, Seminole, Orange, Osceola, Brevard, Indian River, Okeechobee, St. Lucie and Martin counties) plus the brief locations. Point model data comes from Open-Meteo, one model at a time: HRRR, RRFS, GFS, ECMWF and ICON are never blended. Bulk shear, Bunkers right-mover storm motion, storm-relative helicity, STP, SCP and SHERBS3 are computed in the page from pressure-level winds, heights and temperatures between 1000 and 400 hPa. Treat them as approximations of the SPC mesoanalysis versions.</p>
+    <p>Area risk tests the SPC outlook polygons against a tenth-degree grid of points inside the NWS Melbourne forecast area (Volusia, Lake, Seminole, Orange, Osceola, Brevard, Indian River, Okeechobee, St. Lucie and Martin counties) plus the brief locations. Point model data comes from Open-Meteo, one model at a time: HRRR, RRFS, GFS, ECMWF and ICON are never blended. REFS is different: its members are decoded from NOAA's GRIB files by an hourly GitHub Actions job and the page computes the same indices for each member, then shows the member mean (and the ensemble maximum for updraft helicity). Bulk shear, Bunkers right-mover storm motion, storm-relative helicity, STP, SCP and SHERBS3 are computed in the page from pressure-level winds, heights and temperatures between 1000 and 400 hPa. Treat them as approximations of the SPC mesoanalysis versions.</p>
     <p class="mute small">Not an official forecast product. Official watches, warnings and outlooks come from the National Weather Service and the Storm Prediction Center.</p>
   </div>
 </section>
@@ -431,11 +436,17 @@ function bluf(){const out=[];const tor=EC().filter(a=>a.properties.event==='Torn
 
 /* ---------- images ---------- */
 const hourBust=()=>Math.floor(Date.now()/9e5);
+const LEG={cat:CAT.slice(1).map(c=>[c.c,c.n==='General thunderstorms'?'Thunderstorms':c.n]),
+  torn:[['#66a366','2%'],['#9d7a5a','5%'],['#ffe066','10%'],['#ff5c5c','15%'],['#ff00ff','30%'],['#912cee','45%'],['#104e8b','60%']],
+  wind:[['#9d7a5a','5%'],['#ffe066','15%'],['#ff5c5c','30%'],['#ff00ff','45%'],['#912cee','60%']],
+  prob3:[['#9d7a5a','5%'],['#ffe066','15%'],['#ff5c5c','30%'],['#ff00ff','45%']],d48:[['#ffe066','15%'],['#ffa366','30%']]};
+LEG.hail=LEG.wind;
+const legend=k=>{const d=el('div',{class:'leg','aria-label':'Legend'},LEG[k].map(([c,n])=>`<span><i style="background:${c}"></i>${n}</span>`).join('')+(k==='cat'||k==='d48'?'':'<span><i class="h"></i>Hatched: conditional intensity</span>'));return d};
 function shot(title,urls,href,o={}){const f=el('figure',{class:'shot'+(o.zoom?' z':'')+(o.wide?' wide':'')});const im=el('div',{class:'im'});const img=el('img',{alt:title,loading:'lazy'});let i=0;
   const next=()=>{if(i>=urls.length){im.innerHTML='<div class="fail">'+esc(title)+' did not load.<br><a href="'+href+'" target="_blank" rel="noopener">Open it at the source</a></div>';return}
     const u=urls[i++];img.src=u+(o.nobust?'':(u.includes('?')?'&':'?')+'t='+hourBust())};
-  img.onerror=next;im.onclick=()=>{if(img.naturalWidth){$('#lightbox img').src=img.src;$('#lightbox').classList.add('on')}};im.append(img);
-  f.append(im,el('figcaption',{},`<span>${esc(title)}</span><a href="${href}" target="_blank" rel="noopener">Source</a>`));next();return f}
+  img.onerror=next;im.onclick=()=>{if(img.naturalWidth){$('#lightbox img').src=img.src;$('#lightbox').classList.add('on')}};im.append(img);f.append(im);if(o.leg)f.append(legend(o.leg));
+  f.append(el('figcaption',{},`<span>${esc(title)}</span><a href="${href}" target="_blank" rel="noopener">Source</a>`));next();return f}
 const fill=(sel,arr)=>{const e=$(sel);e.innerHTML='';arr.forEach(x=>e.append(x))};
 const SPCP='https://www.spc.noaa.gov/products/outlook/',SPCH='https://www.spc.noaa.gov/products/outlook/';
 const spcImg=n=>[SPCP+n+'.png',SPCP+n+'.gif'];
@@ -445,18 +456,18 @@ const CIPS='https://www.eas.slu.edu/CIPS/SVRprob/',CIPSH=CIPS+'SVRprob.php';
 const NCAR='https://www2.mmm.ucar.edu/projects/ncar_ensemble/ainwp/';
 function ncarUrls(models){const u=[];for(const back of [0,1]){const d=new Date(Date.now()-back*864e5-6*36e5);const s=d.toISOString().slice(0,10).replace(/-/g,'')+'00';for(const m of models)u.push(NCAR+'img/predictions_grid_'+m+'_mean_any_'+s+'.png')}return u}
 function renderOutlookTab(day){$$('#olDays button').forEach(b=>b.classList.toggle('on',+b.dataset.d===day));const h=SPCH+'day'+day+'otlk.html';
-  const a=day<=2?[['Categorical','day'+day+'otlk'],['Tornado','day'+day+'probotlk_torn'],['Wind','day'+day+'probotlk_wind'],['Hail','day'+day+'probotlk_hail']]:[['Categorical','day3otlk'],['Probability','day3prob']];
-  fill('#olShots',a.map(([t,n])=>shot('Day '+day+' '+t.toLowerCase()+' · '+dayLabel(day),spcImg(n),h,{zoom:1})))}
+  const a=day<=2?[['Categorical','day'+day+'otlk','cat'],['Tornado','day'+day+'probotlk_torn','torn'],['Wind','day'+day+'probotlk_wind','wind'],['Hail','day'+day+'probotlk_hail','hail']]:[['Categorical','day3otlk','cat'],['Probability','day3prob','prob3']];
+  fill('#olShots',a.map(([t,n,l])=>shot('Day '+day+' '+t.toLowerCase()+' · '+dayLabel(day),spcImg(n),h,{zoom:1,leg:l})))}
 function renderCompare(day){$$('#cmpDays button').forEach(b=>b.classList.toggle('on',+b.dataset.d===day));const F='F'+String(day*24).padStart(3,'0');const a=[];
-  if(day<=2){a.push(shot('SPC day '+day+' categorical',spcImg('day'+day+'otlk'),SPCH,{zoom:1}),shot('CSU-MLP day '+day+' (tornado, hail, wind)',[CSU+'latest/day'+day+'_3panel_latest.png'],CSUH,{wide:1}),
-    ...['TORN','WIND','HAIL'].map(h=>shot('CIPS analog '+h.toLowerCase()+' day '+day,[CIPS+'current/'+F+'/Blend_fill_'+h+'.png'],CIPSH,{zoom:1})))}
-  else a.push(shot('SPC day '+day,day===3?spcImg('day3prob'):d48(day),SPCH,{zoom:1}),shot('CSU-MLP day '+day+' severe',[CSU+'latest/day'+day+'_nospc_latest.png'],CSUH,{zoom:1}),
-    shot('CIPS analog day '+day+' severe',[CIPS+'current/'+F+'/Blend_fill_ALL.png'],CIPSH,{zoom:1}));
+  if(day<=2){a.push(shot('SPC day '+day+' categorical',spcImg('day'+day+'otlk'),SPCH,{zoom:1,leg:'cat'}),shot('CSU-MLP day '+day+' (tornado, hail, wind)',[CSU+'latest/day'+day+'_3panel_latest.png'],CSUH,{wide:1}),
+    ...['TORN','WIND','HAIL'].map(h=>shot('CIPS analog '+h.toLowerCase()+' day '+day,[CIPS+'current/'+F+'/Blend_fill_'+h+'.png'],CIPSH)))}
+  else a.push(shot('SPC day '+day,day===3?spcImg('day3prob'):d48(day),SPCH,{zoom:1,leg:day===3?'prob3':'d48'}),shot('CSU-MLP day '+day+' severe',[CSU+'latest/day'+day+'_nospc_latest.png'],CSUH),
+    shot('CIPS analog day '+day+' severe',[CIPS+'current/'+F+'/Blend_fill_ALL.png'],CIPSH));
   fill('#cmpShots',a)}
 const card=(t,d,href,l)=>el('div',{class:'card'},`<h3>${t}</h3><p>${d}</p><a href="${href}" target="_blank" rel="noopener">${l||'Open viewer'}</a>`);
 function renderStatic(){
-  fill('#briefShots',[1,2,3].map(n=>shot('Day '+n+' categorical · '+dayLabel(n),spcImg('day'+n+'otlk'),SPCH,{zoom:1})).concat([shot('Days 4–8',[SPCP+'day48prob.gif','https://www.spc.noaa.gov/products/exper/day4-8/day48prob.gif'],SPCH,{wide:1})]));
-  fill('#ol48',[4,5,6,7,8].map(n=>shot('Day '+n+' · '+dayLabel(n),d48(n),SPCH,{zoom:1})));
+  fill('#briefShots',[1,2,3].map(n=>shot('Day '+n+' categorical · '+dayLabel(n),spcImg('day'+n+'otlk'),SPCH,{zoom:1,leg:'cat'})).concat([shot('Days 4–8',[SPCP+'day48prob.gif','https://www.spc.noaa.gov/products/exper/day4-8/day48prob.gif'],SPCH,{wide:1})]));
+  fill('#ol48',[4,5,6,7,8].map(n=>shot('Day '+n+' · '+dayLabel(n),d48(n),SPCH,{zoom:1,leg:'d48'})));
   fill('#mlShort',[card('Nadocast','Gradient-boosted trees on HREF, SREF, HRRR and RAP output. Calibrated day-1 and day-2 tornado, wind and hail probabilities, updated several times a day.','http://nadocast.com'),
     card('NCAR HRRR neural network','Neural-network hazard probabilities from the 00 and 12 UTC HRRR out to 48 hours, in 4-hour windows with peak-timing views.','https://www2.mmm.ucar.edu/projects/ncar_ensemble/camviewer/'),
     card('SPC HREF calibrated guidance','SPC ensemble viewer: calibrated tornado, hail and wind probabilities, updraft-helicity probabilities and 4-hour timing guidance.','https://www.spc.noaa.gov/exper/href/'),
@@ -483,7 +494,7 @@ function renderStatic(){
   $('#radarShots').dataset.show=store.get('ecfl.radar','KMLB');
   window.showRadar=()=>showR($('#radarShots').dataset.show);
   $('#srcTable').innerHTML='<tr><th>Feed</th><th>Provider</th><th>Refresh</th></tr>'+[['SPC outlook polygons, mesoscale discussions','NOAA/NWS map services (SPC GeoJSON as backup)','15 min / 2 min'],['Warnings, watches, statements','api.weather.gov','2 min'],['MRMS reflectivity','NOAA/NCEP GeoServer','2–5 min'],['Storm reports, MRMS rainfall and NEXRAD tiles, SPC text','Iowa Environmental Mesonet','2–5 min'],
-    ['Model point data and GEFS ensemble','Open-Meteo (HRRR, RRFS, GFS, ECMWF, ICON, GEFS)','60 min'],['Outlook and guidance graphics','SPC, CPC, CSU, Saint Louis University CIPS, NSF NCAR','15 min']].map(r=>'<tr>'+r.map(c=>'<td style="text-align:left">'+c+'</td>').join('')+'</tr>').join('')}
+    ['Model point data and GEFS ensemble','Open-Meteo (HRRR, RRFS, GFS, ECMWF, ICON, GEFS)','60 min'],['REFS members','NOAA GRIB files, decoded by this repo\'s Update REFS action into data/refs.json','4 runs a day'],['Outlook and guidance graphics','SPC, CPC, CSU, Saint Louis University CIPS, NSF NCAR','15 min']].map(r=>'<tr>'+r.map(c=>'<td style="text-align:left">'+c+'</td>').join('')+'</tr>').join('')}
 async function loadDisc(){const P=[['SWODY1','Day 1 outlook'],['SWODY2','Day 2 outlook'],['SWODY3','Day 3 outlook'],['SWOD48','Days 4–8 outlook']];let ok=0;$('#disc').innerHTML='';
   for(const [pil,n] of P){const d=el('details',{},`<summary>${n}</summary><pre class="txt">Loading…</pre>`);$('#disc').append(d);
     get('https://mesonet.agron.iastate.edu/cgi-bin/afos/retrieve.py?pil='+pil+'&fmt=text&limit=1','text').then(t=>{d.querySelector('pre').textContent=t.replace(/\u0001|\u0003/g,'').trim();feed('SPC text',true,++ok+' of 4')})
@@ -574,12 +585,38 @@ function compute(H,i,elev){const g=k=>{const a=H[k];return a?a[i]:null};
   const gu=g('wind_gusts_10m');
   return {cape,cin,li:g('lifted_index'),gust:gu==null?null:gu*KT,s6:s6*KT,s1:s1*KT,s3:s3*KT,srh1,srh3,stp,scp,sherb,lcl,rm,P}}
 const PARAMS={stp:{n:'Significant tornado parameter (fixed layer)',max:3,d:1},scp:{n:'Supercell composite',max:8,d:1},sherb:{n:'SHERBS3 (high shear, low CAPE)',max:2,d:1},cape:{n:'Surface-based CAPE (J/kg)',max:3000,d:0},
-  s6:{n:'0–6 km bulk shear (kt)',max:70,d:0},s1:{n:'0–1 km bulk shear (kt)',max:40,d:0},srh1:{n:'0–1 km storm-relative helicity',max:400,d:0},srh3:{n:'0–3 km storm-relative helicity',max:500,d:0},gust:{n:'Surface wind gust (kt)',max:50,d:0}};
+  s6:{n:'0–6 km bulk shear (kt)',max:70,d:0},s1:{n:'0–1 km bulk shear (kt)',max:40,d:0},srh1:{n:'0–1 km storm-relative helicity',max:400,d:0},srh3:{n:'0–3 km storm-relative helicity',max:500,d:0},gust:{n:'Surface wind gust (kt)',max:50,d:0},uh:{n:'Max updraft helicity 2–5 km, REFS only (m²/s²)',max:150,d:0}};
 const MODELS=[{k:'hrrr',n:'HRRR',ids:['ncep_hrrr_conus','gfs_hrrr'],days:3,c:1},{k:'rrfs',n:'RRFS',ids:['ncep_rrfs_conus'],days:4,c:2},
-  {k:'gfs',n:'GFS',ids:['gfs_global','ncep_gfs_global','ncep_gfs025'],days:7,c:3},{k:'ecmwf',n:'ECMWF',ids:['ecmwf_ifs025','ecmwf_ifs'],days:7,c:4},{k:'icon',n:'ICON',ids:['icon_global','icon_seamless'],days:7,c:5}];
+  {k:'gfs',n:'GFS',ids:['gfs_global','ncep_gfs_global','ncep_gfs025'],days:7,c:3},{k:'ecmwf',n:'ECMWF',ids:['ecmwf_ifs025','ecmwf_ifs'],days:7,c:4},{k:'icon',n:'ICON',ids:['icon_global','icon_seamless'],days:7,c:5},{k:'refs',n:'REFS mean',local:1,c:0}];
 if(!MODELS.some(m=>m.k===S.mk))S.mk='hrrr';
 const mName=()=>MODELS.find(m=>m.k===S.mk).n;
-async function loadModel(m){let err='no usable hours';
+const MEANK=['cape','cin','gust','s6','s1','s3','srh1','srh3','stp','scp','sherb','lcl'];
+function meanH(mem){const T=[...new Set(mem.flatMap(m=>m.h.map(q=>+q.t)))].sort((a,b)=>a-b),out=[];
+  const avg=a=>{a=a.filter(v=>v!=null&&!isNaN(v));return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+  for(const t of T){const cs=mem.map(m=>m.h.find(q=>+q.t===t)).filter(Boolean);if(!cs.length)continue;const o={t:new Date(t),n:cs.length,li:null};
+    for(const k of MEANK)o[k]=avg(cs.map(c=>c[k]));const uh=cs.map(c=>c.uh).filter(v=>v!=null);o.uh=uh.length?Math.max(...uh):null;
+    o.P=[];for(let z=10;z<=6010;z+=250)o.P.push({z,u:avg(cs.map(c=>interp(c.P,z,'u'))),v:avg(cs.map(c=>interp(c.P,z,'v'))),t:avg(cs.map(c=>interp(c.P,z,'t')))});
+    o.rm=[avg(cs.map(c=>c.rm[0])),avg(cs.map(c=>c.rm[1]))];out.push(o)}
+  return out}
+// REFS comes from data/refs.json, built hourly by the Update REFS action (pipeline/refs.py)
+async function loadRefs(m){
+  try{const j=await get('data/refs.json?t='+Math.floor(Date.now()/6e5));if(!j.members||!j.members.length)throw new Error('not built yet: run the Update REFS action');
+    const now=Date.now()-36e5,R={},M={};
+    for(const s of SITES){const sd=j.sites&&j.sites[s.id];if(!sd)continue;const mem=[];
+      for(const mb of j.members){const H=Object.assign({time:j.time},sd.members[mb]||{}),h=[];
+        j.time.forEach((t,i)=>{const d=new Date(t+':00Z');if(+d<now)return;const c=compute(H,i,sd.elevation||0);if(c){c.t=d;c.uh=H.updraft_helicity?H.updraft_helicity[i]:null;h.push(c)}});if(h.length)mem.push({id:mb,h})}
+      if(mem.length){R[s.id]=mem;M[s.id]={h:meanH(mem)}}}
+    if(!Object.keys(M).length)throw new Error('the stored run ('+j.cycle+') has no current hours');
+    S.refs={cycle:j.cycle,members:j.members,sites:R,warn:j.warning||'',missing:j.missing_fields||[]};S.models.refs=M;
+    feed(m.n,true,'run '+j.cycle+', '+j.members.length+' members'+(S.refs.missing.length?', missing '+S.refs.missing.join(' '):'')+(S.refs.warn?'. '+S.refs.warn:''))}
+  catch(e){S.refs=null;delete S.models.refs;feed(m.n,false,/404/.test(e.message)?'data/refs.json not found':e.message)}
+  if(m.k===S.mk){renderEnv();renderBrief()}else{renderCmp();renderRefs()}}
+function renderRefs(){const k=$('#hParam').value,p=PARAMS[k],mem=S.refs&&S.refs.sites[S.site];$('#refsTitle').textContent='REFS members: '+p.n;
+  if(!mem){$('#cRefs').innerHTML='<p class="mute">'+(feeds['REFS mean']&&!feeds['REFS mean'].ok?'REFS data is not available ('+esc(feeds['REFS mean'].msg)+').':'Loading REFS…')+'</p>';$('#refsNote').textContent='';return}
+  const mh=S.models.refs[S.site].h,x=mh.map(q=>q.t),col=h=>{const mp=new Map(h.map(q=>[+q.t,q[k]]));return x.map(t=>{const v=mp.get(+t);return v==null?null:Math.max(0,v)})};
+  lineChart('#cRefs',{x,d:p.d,series:mem.map(m=>({n:m.id,c:cv(1),w:1.2,v:col(m.h)})).concat([{n:k==='uh'?'Ensemble max':'Mean',c:cv(0),w:2.6,v:col(mh)}]),legend:[{n:mem.length+' members',c:cv(1)},{n:k==='uh'?'Ensemble max':'Mean',c:cv(0)}]});
+  $('#refsNote').textContent='REFS run '+S.refs.cycle.replace('T',' ')+', '+mem.length+' members, hourly to 36 hours then 3-hourly to 60. '+(S.refs.warn||'')}
+async function loadModel(m){if(m.local)return loadRefs(m);let err='no usable hours';
   for(const id of m.ids){try{const u='https://api.open-meteo.com/v1/forecast?latitude='+SITES.map(s=>s.lat).join(',')+'&longitude='+SITES.map(s=>s.lon).join(',')+'&hourly='+OMV.join(',')+'&models='+id+'&wind_speed_unit=ms&timezone=GMT&forecast_days='+m.days;
     let j=await get(u,'json',45000);if(!Array.isArray(j))j=[j];const M={};const now=Date.now()-36e5;
     j.forEach((r,idx)=>{const s=SITES[idx],H=r.hourly;if(!H||!s)return;const h=[];H.time.forEach((t,i)=>{const d=new Date(t+':00Z');if(+d<now)return;const c=compute(H,i,r.elevation||0);if(c){c.t=d;h.push(c)}});if(h.length)M[s.id]={h}});
@@ -594,7 +631,7 @@ function renderCmp(){const k=$('#hParam').value,p=PARAMS[k];$('#cmpTitle').textC
   const H=m=>S.models[m.k][S.site].h,long=Ls.reduce((a,b)=>+H(b)[H(b).length-1].t>+H(a)[H(a).length-1].t?b:a),x=H(long).map(q=>q.t);
   lineChart('#cModels',{x,d:p.d,series:Ls.map(m=>{const mp=new Map(H(m).map(q=>[+q.t,q[k]]));return {n:m.n,c:cv(m.c),v:x.map(t=>{const v=mp.get(+t);return v==null?null:Math.max(0,v)})}})})}
 const mix=(t)=>`color-mix(in oklab, var(--heat1) ${Math.round(Math.max(0,Math.min(1,t))*100)}%, var(--heat0))`;
-function renderHeat(){const MN=mName();$('#envStamp').textContent=MN+' point data via Open-Meteo';if(!S.model){$('#heatTitle').textContent=MN;$('#heat').innerHTML='<p class="mute">'+(feeds[MN]&&!feeds[MN].ok?MN+' did not load ('+esc(feeds[MN].msg)+'). Pick another model.':'Loading '+MN+'…')+'</p>';return}
+function renderHeat(){const MN=mName();$('#envStamp').textContent=S.mk==='refs'?(S.refs?'REFS run '+S.refs.cycle.replace('T',' ')+', decoded from NOAA GRIB by this repo':'REFS from data/refs.json'):MN+' point data via Open-Meteo';if(!S.model){$('#heatTitle').textContent=MN;$('#heat').innerHTML='<p class="mute">'+(feeds[MN]&&!feeds[MN].ok?MN+' did not load ('+esc(feeds[MN].msg)+'). Pick another model.':'Loading '+MN+'…')+'</p>';return}
   const k=$('#hParam').value,p=PARAMS[k];
   const ids=SITES.filter(s=>S.model[s.id]);const ref=S.model[ids[0].id].h;$('#heatTitle').textContent=p.n+' — '+MN+', all locations, next '+ref.length+' hours';const steps=[];for(let i=0;i+2<ref.length;i+=3)steps.push(i);
   const cw=ref.length>100?21:ref.length>60?30:44,ch=22,lx=150,top=30,W=lx+steps.length*cw+6,Hh=top+ids.length*ch+4;let s=`<svg viewBox="0 0 ${W} ${Hh}" style="min-width:${W}px;height:${Hh}px" role="img" aria-label="${esc(p.n)} heatmap">`;
@@ -605,20 +642,20 @@ function renderHeat(){const MN=mName();$('#envStamp').textContent=MN+' point dat
   $('#heatLegend').innerHTML=[0,.25,.5,.75,1].map(f=>`<span><i style="height:12px;background:${mix(f)}"></i>${(f*p.max).toFixed(p.max<10?1:0)}${f===1?'+':''}</span>`).join('');
   const tip=$('#heattip');$('#heat').onmousemove=e=>{const d=e.target.dataset.tip;if(!d){tip.style.display='none';return}const b=$('#heat').getBoundingClientRect();tip.textContent=d;tip.style.display='block';tip.style.left=Math.min(e.clientX-b.left+$('#heat').scrollLeft+12,$('#heat').scrollWidth-260)+'px';tip.style.top=(e.clientY-b.top-34)+'px'};
   $('#heat').onmouseleave=()=>tip.style.display='none';$('#heat').onclick=e=>{if(e.target.dataset.site)setSite(e.target.dataset.site)}}
-function lineChart(sel,{x,series,yMax,d=0,ref,daily}){const box=$(sel);const W=560,H=210,L=40,R=10,T=10,B=24;const n=x.length;if(!n){box.innerHTML='<p class="mute">No data.</p>';return}
+function lineChart(sel,{x,series,yMax,d=0,ref,daily,legend}){const box=$(sel);const W=560,H=210,L=40,R=10,T=10,B=24;const n=x.length;if(!n){box.innerHTML='<p class="mute">No data.</p>';return}
   let mx=yMax||0;series.forEach(s=>s.v.forEach(v=>{if(v>mx)mx=v}));mx=mx||1;const X=i=>L+(W-L-R)*i/(n-1||1),Y=v=>T+(H-T-B)*(1-Math.min(v,mx)/mx);
   let s=`<svg viewBox="0 0 ${W} ${H}">`;for(let g=0;g<=4;g++){const v=mx*g/4;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="${g?0.6:1}"/><text x="${L-5}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(mx<10?1:0)}</text>`}
   x.forEach((t,i)=>{const lt=new Date(+t-5*36e5);if(daily){if(i%7===0)s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-width=".6"/><text x="${X(i)+3}" y="${H-7}">${lt.getUTCMonth()+1}/${lt.getUTCDate()}</text>`}else if(lt.getUTCHours()===0)s+=`<line x1="${X(i)}" x2="${X(i)}" y1="${T}" y2="${H-B}" stroke="var(--line)" stroke-width=".6"/><text x="${X(i)+3}" y="${H-7}">${DOW[lt.getUTCDay()]}</text>`});
   if(ref!=null&&ref<=mx)s+=`<line x1="${L}" x2="${W-R}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
-  series.forEach(se=>{let dd='',pen=false;se.v.forEach((v,i)=>{if(v==null||isNaN(v)){pen=false;return}dd+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);pen=true});s+=`<path d="${dd}" fill="none" stroke="${se.c}" stroke-width="2" stroke-linejoin="round"/>`});
+  series.forEach(se=>{let dd='',pen=false;se.v.forEach((v,i)=>{if(v==null||isNaN(v)){pen=false;return}dd+=(pen?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1);pen=true});s+=`<path d="${dd}" fill="none" stroke="${se.c}" stroke-width="${se.w||2}" stroke-linejoin="round"/>`});
   s+=`<line class="x" y1="${T}" y2="${H-B}" stroke="var(--ink)" stroke-width="1" style="display:none"/></svg>`;
-  box.innerHTML=s+(series.length>1?'<div class="legend">'+series.map(se=>`<span><i style="background:${se.c}"></i>${esc(se.n)}</span>`).join('')+'</div>':'')+'<div class="tip"></div>';
+  box.innerHTML=s+(series.length>1?'<div class="legend">'+(legend||series).map(se=>`<span><i style="background:${se.c}"></i>${esc(se.n)}</span>`).join('')+'</div>':'')+'<div class="tip"></div>';
   const svg=box.querySelector('svg'),xl=box.querySelector('.x'),tip=box.querySelector('.tip');
   svg.onmousemove=e=>{const b=svg.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round(((e.clientX-b.left)/b.width*W-L)/(W-L-R)*(n-1))));xl.setAttribute('x1',X(i));xl.setAttribute('x2',X(i));xl.style.display='';
     tip.innerHTML=(daily?'<b>'+DOW[x[i].getUTCDay()]+' '+(x[i].getUTCMonth()+1)+'/'+x[i].getUTCDate()+'</b><br>':'<b>'+etfmt(x[i])+' ET</b> ('+zfmt(x[i])+')<br>')+series.map(se=>`<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${se.c}"></span> ${esc(se.n)}: ${se.v[i]==null?'–':se.v[i].toFixed(d)}`).join('<br>');
     tip.style.display='block';const px=(e.clientX-b.left);tip.style.left=(px>b.width*.6?px-tip.offsetWidth-12:px+12)+'px';tip.style.top='8px'};
   svg.onmouseleave=()=>{xl.style.display='none';tip.style.display='none'}}
-const cv=n=>`var(--c${n})`;
+const cv=n=>n?`var(--c${n})`:'var(--ink)';
 function renderSite(){const st=SITES.find(s=>s.id===S.site)||SITES[0];$('#siteTitle').textContent=st.name;$$('#siteChips button').forEach(b=>b.classList.toggle('on',b.dataset.s===st.id));
   const d=S.model&&S.model[st.id];if(!d){['#cCape','#cShear','#cSrh','#cComp','#hodo','#hodoStats'].forEach(c=>$(c).innerHTML='');return}const h=d.h,x=h.map(q=>q.t),col=k=>h.map(q=>q[k]);
   lineChart('#cCape',{x,series:[{n:'CAPE',c:cv(2),v:col('cape')}],yMax:1000});
@@ -648,7 +685,7 @@ async function loadEns(){const st=SITES.find(s=>s.id===$('#ensSite').value)||SIT
   // weekly ticks read better than daily on a 35-day axis
 }
 function setSite(id){S.site=id;store.set('ecfl.site',id);renderEnv()}
-function renderEnv(){renderHeat();renderSite();renderCmp()}
+function renderEnv(){renderHeat();renderSite();renderCmp();renderRefs()}
 
 /* ---------- shell ---------- */
 const VIEWS=['brief','live','outlooks','environment','guidance','sources'];let ensLoaded=false,discLoaded=false;
@@ -670,7 +707,7 @@ function init(){setTheme(store.get('fl.theme','dark'));tick();setInterval(tick,1
   $('#convOnly').onchange=renderAlerts;
   [1,2,3].forEach(d=>{const b=el('button',{'data-d':d},'Day '+d);b.onclick=()=>renderOutlookTab(d);$('#olDays').append(b)});
   [1,2,3,4,5,6,7,8].forEach(d=>{const b=el('button',{'data-d':d},'Day '+d);b.onclick=()=>renderCompare(d);$('#cmpDays').append(b)});
-  $('#hParam').innerHTML=Object.entries(PARAMS).map(([k,p])=>`<option value="${k}">${p.n}</option>`).join('');$('#hParam').onchange=()=>{renderHeat();renderCmp()};
+  $('#hParam').innerHTML=Object.entries(PARAMS).map(([k,p])=>`<option value="${k}">${p.n}</option>`).join('');$('#hParam').onchange=()=>{renderHeat();renderCmp();renderRefs()};
   for(const id of ['#eModel','#bModel']){$(id).innerHTML=MODELS.map(m=>`<option value="${m.k}">${m.n}</option>`).join('');$(id).value=S.mk;$(id).onchange=e=>setModel(e.target.value)}
   SITES.forEach(s=>{const b=el('button',{'data-s':s.id},s.name);b.onclick=()=>setSite(s.id);$('#siteChips').append(b)});
   $('#ensSite').innerHTML=SITES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');$('#ensSite').value=S.site;$('#ensSite').onchange=loadEns;
