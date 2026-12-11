@@ -1,0 +1,29 @@
+name: Update REFS
+on:
+  schedule:
+    - cron: "23 * * * *"      # hourly; exits in seconds unless a new REFS cycle is out
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: refs
+  cancel-in-progress: false
+jobs:
+  refs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: pip install -r pipeline/requirements.txt
+      - run: python pipeline/refs.py
+      - name: Commit data/refs.json if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/refs.json
+          git diff --cached --quiet || (git commit -m "REFS data update" && git pull --rebase && git push)
